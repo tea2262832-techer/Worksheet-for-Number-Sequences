@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>なんばん・なんばんめ プリント作成ツール（小学1年生・A4縦）</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 低学年が読みやすい丸ゴシックフォント（Google Fonts：太字強調用 900 を含む） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* ==========================================================================
+       デザイントークン & 基本設定
+       ========================================================================== */
+    :root {
+      --paper-w: 210mm;
+      --paper-h: 297mm;
+      --paper-pad-y: 12mm;
+      --paper-pad-x: 14mm;
+      --font-ui: 'Zen Maru Gothic', 'BIZ UDPGothic', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
+      --font-print: 'Zen Maru Gothic', 'BIZ UDPGothic', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
+      --ink-black: #222222;
+      --label-color-green: #8BC34A;
+      --label-color-mono: #333333;
+      --answer-red: #E53935;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-ui);
+      color: #1e293b;
+      background-color: #eef2f6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 操作パネル内の控えめなスクロールバー */
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* ==========================================================================
+       A4縦プリント用紙の厳密レイアウト（画面プレビュー時）
+       ========================================================================== */
+    .sheet-viewport-wrapper {
+      /* JS側で transform: scale(...) に合わせた幅・高さを設定して表示領域を正確に保つ */
+      position: relative;
+      flex-shrink: 0;
+      margin: 0 auto;
+    }
+
+    .sheet-scale-container {
+      transform-origin: top left;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .a4-sheet {
+      width: var(--paper-w);
+      height: var(--paper-h);
+      padding: var(--paper-pad-y) var(--paper-pad-x);
+      background-color: #ffffff;
+      box-sizing: border-box;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      font-family: var(--font-print);
+      color: var(--ink-black);
+      /* 印刷時カラー維持（背景塗りは使わないためOFFでも問題なく描画される） */
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* プリント内ヘッダー */
+    .sheet-header {
+      flex-shrink: 0;
+      margin-bottom: 4.5mm;
+    }
+
+    .header-top-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 3.5mm;
+      margin-bottom: 3mm;
+      min-height: 11.5mm;
+    }
+
+    .header-left-group {
+      display: flex;
+      align-items: center;
+      gap: 3.5mm;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .sheet-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5mm;
+      min-width: 0;
+    }
+
+    .sheet-title {
+      font-size: 18pt;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+      color: #111111;
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .answer-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.4mm 2.4mm;
+      border: 2px solid var(--answer-red);
+      border-radius: 999px;
+      color: var(--answer-red);
+      font-size: 9.5pt;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .date-box {
+      display: flex;
+      align-items: flex-end;
+      gap: 1.1mm;
+      font-size: 10.5pt;
+      font-weight: 500;
+      color: #222222;
+      border-bottom: 1.5px solid #333333;
+      padding-bottom: 0.8mm;
+      padding-left: 1.2mm;
+      padding-right: 1.2mm;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .date-blank {
+      display: inline-block;
+      width: 6.8mm;
+    }
+
+    .date-blank-label {
+      font-size: 8.5pt;
+      color: #444444;
+      margin-right: 1mm;
+    }
+
+    /* なまえ欄 */
+    .name-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5mm;
+      border-bottom: 2.2px solid #222222;
+      padding-bottom: 1.2mm;
+      padding-left: 1mm;
+      margin-bottom: 3mm;
+      min-height: 10mm;
+      width: 100%;
+    }
+
+    .name-label {
+      font-size: 11pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #222222;
+      white-space: nowrap;
+    }
+
+    /* 問題数が多い（9〜10問）ときの自動コンパクト化 */
+    .a4-sheet.is-dense .sheet-header {
+      margin-bottom: 2.5mm;
+    }
+    .a4-sheet.is-dense .header-top-row {
+      margin-bottom: 1.8mm;
+      min-height: 10mm;
+    }
+    .a4-sheet.is-dense .sheet-title {
+      font-size: 16.5pt;
+    }
+    .a4-sheet.is-dense .name-row {
+      min-height: 8.2mm;
+      margin-bottom: 1.2mm;
+      padding-bottom: 0.8mm;
+    }
+    .a4-sheet.is-dense .dir-label {
+      padding: 1.2mm 0;
+      font-size: 10.2pt;
+    }
+
+    /* 問題エリア */
+    .questions-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: stretch;
+      min-height: 0;
+    }
+
+    .question-block {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 1.2mm 1mm;
+      border-radius: 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      transition: background-color 0.15s ease, outline-color 0.15s ease;
+    }
+
+    /* 問題と問題の合間に点線で領域分け（印刷時・背景OFFでも確実に描画） */
+    .question-block + .question-block {
+      border-top: 1.2px dashed #888888;
+    }
+
+    .a4-sheet.is-dense .question-block {
+      padding: 0.8mm 1mm;
+    }
+
+    /* プレビュー上でのホバー強調（クリックで設定タブの該当問題へ） */
+    @media screen {
+      .question-block {
+        cursor: pointer;
+      }
+      .question-block:hover {
+        background-color: rgba(139, 195, 74, 0.08);
+      }
+      .question-block.is-highlighted {
+        background-color: rgba(139, 195, 74, 0.14);
+        outline: 2px dashed #8BC34A;
+        outline-offset: -2px;
+      }
+    }
+
+    .question-text-row {
+      display: flex;
+      align-items: center;
+      gap: 1.8mm;
+      font-weight: 500;
+      color: #222222;
+      line-height: 1.2;
+      letter-spacing: 0.02em;
+      margin-bottom: 2mm;
+    }
+
+    /* 「まえから／うしろから　▢こ（こめ）」の太字強調 */
+    .question-text-emphasis {
+      font-weight: 900;
+      font-size: 1.08em;
+      color: #000000;
+      letter-spacing: 0.03em;
+    }
+
+    .question-num-circle {
+      display: inline-block;
+      font-weight: 700;
+      margin-right: 0.5mm;
+    }
+
+    .question-figure-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 5mm;
+    }
+
+    /* [まえ] / [うしろ] ラベル（左右同幅 20mm で〇列を完全中央揃え） */
+    .dir-label {
+      width: 20mm;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.7mm 0;
+      border-radius: 2.5mm;
+      background-color: #ffffff;
+      border-style: solid;
+      border-width: 2px;
+      font-size: 11.2pt;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: 0.05em;
+      color: #222222;
+      box-sizing: border-box;
+      white-space: nowrap;
+    }
+
+    .dir-label.theme-color {
+      border-color: var(--label-color-green);
+    }
+
+    .dir-label.theme-mono {
+      border-color: var(--label-color-mono);
+    }
+
+    /* SVG〇列ラッパー */
+    .circles-svg-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .circles-svg {
+      display: block;
+      overflow: visible;
+    }
+
+    /* フッター */
+    .sheet-footer {
+      flex-shrink: 0;
+      margin-top: 1.5mm;
+      padding-top: 1mm;
+      text-align: right;
+      font-size: 8.5pt;
+      color: #555555;
+      letter-spacing: 0.03em;
+      line-height: 1.2;
+    }
+
+    /* 2ページプレビュー用のラベル（画面表示のみ） */
+    .sheet-page-tag {
+      position: absolute;
+      top: 3mm;
+      right: 14mm;
+      font-size: 7.5pt;
+      color: #94a3b8;
+      letter-spacing: 0.05em;
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       印刷用スタイル (@page / @media print)
+       ========================================================================== */
+    @page {
+      size: A4 portrait;
+      margin: 12mm 14mm;
+    }
+
+    @media print {
+      html, body {
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+
+      /* ヘッダー・タブ・設定画面・ツールバー・トースト等を完全に非表示 */
+      .no-print {
+        display: none !important;
+      }
+
+      /* 設定タブを開いたまま印刷ボタンを押しても確実にプレビュー領域のみ印刷する */
+      #tab-panel-preview {
+        display: block !important;
+      }
+
+      /* 印刷レイアウト領域の解除 */
+      .app-root,
+      #tab-panel-preview,
+      .preview-scroll-area,
+      .sheet-viewport-wrapper,
+      .sheet-scale-container {
+        display: block !important;
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: transparent !important;
+        transform: none !important;
+        border: none !important;
+      }
+
+      /*
+       * @page で余白 12mm 14mm を設定しているため、
+       * 印刷時の .a4-sheet は有効領域（幅182mm × 高さ270mm 安全バッファ付き）に展開し、
+       * 余計な白紙ページ漏れを確実に防ぐ
+       */
+      .a4-sheet {
+        width: 182mm !important;
+        height: 270mm !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: #ffffff !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      .a4-sheet.print-page-break {
+        break-after: page !important;
+        page-break-after: always !important;
+      }
+
+      .a4-sheet:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+      }
+
+      .sheet-page-tag {
+        display: none !important;
+      }
+
+      .question-block:hover,
+      .question-block.is-highlighted {
+        background-color: transparent !important;
+        outline: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- アプリケーション全体ルート（PCでは画面高に収まりスクロール不要） -->
+  <div class="app-root flex flex-col min-h-screen lg:h-screen lg:overflow-hidden bg-[#eef2f6]">
+
+    <!-- ======================================================================
+         上部ナビゲーションバー（タブ切替＋主要ボタン／印刷時非表示）
+         ====================================================================== -->
+    <header class="no-print flex-shrink-0 bg-white border-b border-slate-200 shadow-sm z-20">
+      <div class="max-w-none w-full mx-auto px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+
+        <!-- アプリロゴ・統一タイトル -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl border-2 border-[#8BC34A] text-[#4f7f2f] font-bold text-base bg-[#f4f9ec] flex-shrink-0">〇</span>
+          <div class="min-w-0 leading-tight">
+            <h1 class="text-base sm:text-lg font-bold text-slate-800 tracking-tight truncate">なんばん・なんばんめ</h1>
+            <p class="hidden sm:block text-xs text-slate-500">小学1年生 算数 ／ A4縦・1枚完結プリント作成</p>
+          </div>
+        </div>
+
+        <!-- タブ切り替え（せってい画面 / プリントプレビュー画面） -->
+        <nav role="tablist" aria-label="画面切り替えタブ" class="flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 order-3 sm:order-2 w-full sm:w-auto justify-center">
+          <button
+            id="tab-btn-settings"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="tab-panel-settings"
+            class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-bold transition shadow-sm bg-white text-[#355c1c] ring-1 ring-slate-200"
+          >
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            <span>せってい</span>
+          </button>
+          <button
+            id="tab-btn-preview"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tab-panel-preview"
+            class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-bold transition text-slate-600 hover:text-slate-900"
+          >
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>プリントプレビュー</span>
+            <span id="tab-page-count-badge" class="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-[#e8f5d6] text-[#355c1c] border border-[#b7dc82]">1枚</span>
+          </button>
+        </nav>
+
+        <!-- 常に押せるアクションボタン -->
+        <div class="flex items-center gap-2 order-2 sm:order-3">
+          <button
+            id="btn-regenerate"
+            type="button"
+            class="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f1f8e7] hover:bg-[#e5f3d1] active:scale-[0.98] text-[#355c1c] border border-[#9ccc65] font-bold text-xs sm:text-sm transition shadow-sm whitespace-nowrap"
+          >
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>もんだい再作成</span>
+          </button>
+          <button
+            id="btn-print"
+            type="button"
+            class="flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] active:scale-[0.98] text-white font-bold text-xs sm:text-sm transition shadow-sm whitespace-nowrap"
+          >
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            <span>いんさつ / PDF</span>
+          </button>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         タブ1：設定画面（文字拡大・余白削減・2列×最大5行の横広ダッシュボード）
+         ====================================================================== -->
+    <section
+      id="tab-panel-settings"
+      role="tabpanel"
+      aria-labelledby="tab-btn-settings"
+      class="no-print flex-1 min-h-0 overflow-y-auto panel-scroll"
+    >
+      <div class="max-w-none w-full h-full p-2.5 sm:p-3">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:h-full items-stretch">
+
+          <!-- 左カラム：問題設定・ヘッダー設定・印刷見た目設定（均等配分で余白を削減） -->
+          <div class="lg:col-span-4 flex flex-col gap-3 min-h-0">
+
+            <!-- 1. 問題設定・自動生成 -->
+            <div class="flex-1 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white shadow-sm p-3.5 sm:p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <span class="inline-flex w-6 h-6 rounded-full bg-slate-700 text-white text-xs items-center justify-center flex-shrink-0">1</span>
+                  <span>問題設定・自動生成</span>
+                </h2>
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#f1f8e7] text-[#355c1c] border border-[#cde5a6] whitespace-nowrap">7〜10問対応</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label for="input-num-questions" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1">問題数 (7〜10問)</label>
+                  <select id="input-num-questions" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-sm sm:text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                    <option value="7" selected>7 問（標準）</option>
+                    <option value="8">8 問</option>
+                    <option value="9">9 問</option>
+                    <option value="10">10 問</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="input-mode" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1">出題モード</label>
+                  <select id="input-mode" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-sm sm:text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                    <option value="mix" selected>ミックスランダム</option>
+                    <option value="front_only">まえから のみ</option>
+                    <option value="back_only">うしろから のみ</option>
+                    <option value="nin_only">〜こ のみ</option>
+                    <option value="ninme_only">〜こめ のみ</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- 〇の数：一括変更・ランダム変更 -->
+              <div class="pt-2.5 border-t border-slate-100 space-y-1.5">
+                <label class="block text-xs sm:text-sm font-bold text-slate-700">「〇」の数の変更（一括／ランダム）</label>
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                  <select id="input-bulk-circles" aria-label="一括変更する〇の個数" class="w-[84px] xl:w-[96px] flex-shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-2 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                    <option value="7" selected>7 個</option>
+                    <option value="8">8 個</option>
+                    <option value="9">9 個</option>
+                    <option value="10">10 個</option>
+                    <option value="11">11 個</option>
+                    <option value="12">12 個</option>
+                  </select>
+                  <button
+                    id="btn-apply-bulk-circles"
+                    type="button"
+                    class="flex-1 px-2 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-white text-xs xl:text-sm font-bold transition whitespace-nowrap"
+                  >
+                    全問に適用
+                  </button>
+                  <button
+                    id="btn-randomize-circles"
+                    type="button"
+                    class="flex-1 px-2 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 active:scale-[0.98] text-amber-800 border border-amber-300 text-xs xl:text-sm font-bold transition whitespace-nowrap"
+                  >
+                    ランダム変更
+                  </button>
+                </div>
+              </div>
+
+              <p id="mode-hint" class="text-xs sm:text-[13px] text-slate-600 leading-snug"></p>
+            </div>
+
+            <!-- 2. ヘッダー・フッター設定 -->
+            <div class="flex-1 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white shadow-sm p-3.5 sm:p-4 space-y-2.5">
+              <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                <span class="inline-flex w-6 h-6 rounded-full bg-slate-700 text-white text-xs items-center justify-center flex-shrink-0">2</span>
+                <span>ヘッダー・フッター設定</span>
+              </h2>
+
+              <div>
+                <label for="input-title" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1">タイトル</label>
+                <input id="input-title" type="text" value="なんばん・なんばんめ" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:text-base font-medium focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+              </div>
+
+              <div>
+                <label for="input-footer" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1">フッター（空欄で非表示）</label>
+                <input id="input-footer" type="text" value="" placeholder="例：さんすうプリント" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+              </div>
+
+              <div class="flex flex-wrap gap-x-5 gap-y-2 pt-1">
+                <label class="inline-flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer select-none">
+                  <input id="input-show-date" type="checkbox" checked class="w-4 h-4 sm:w-5 sm:h-5 rounded text-[#4f7f2f] focus:ring-[#8BC34A]">
+                  <span>日付欄（ひにち）を表示</span>
+                </label>
+                <label class="inline-flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer select-none">
+                  <input id="input-show-name" type="checkbox" checked class="w-4 h-4 sm:w-5 sm:h-5 rounded text-[#4f7f2f] focus:ring-[#8BC34A]">
+                  <span>名前欄（なまえ）を表示</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 3. 見た目・印刷設定（〇サイズ・間隔スライダーは廃止し自動最適化） -->
+            <div class="flex-1 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white shadow-sm p-3.5 sm:p-4 space-y-3">
+              <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                <span class="inline-flex w-6 h-6 rounded-full bg-slate-700 text-white text-xs items-center justify-center flex-shrink-0">3</span>
+                <span>見た目・印刷設定</span>
+              </h2>
+
+              <div>
+                <span class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">解答表示・印刷ページ構成</span>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <label class="viewmode-pill flex items-center justify-center gap-1 px-1.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition text-center">
+                    <input type="radio" name="viewMode" value="question" checked class="sr-only">
+                    <span class="text-xs xl:text-sm font-bold leading-tight">問題のみ<br><span class="text-[11px] xl:text-xs font-medium opacity-80">1ページ</span></span>
+                  </label>
+                  <label class="viewmode-pill flex items-center justify-center gap-1 px-1.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition text-center">
+                    <input type="radio" name="viewMode" value="answer" class="sr-only">
+                    <span class="text-xs xl:text-sm font-bold leading-tight">解答（赤ぬり）<br><span class="text-[11px] xl:text-xs font-medium opacity-80">1ページ</span></span>
+                  </label>
+                  <label class="viewmode-pill flex items-center justify-center gap-1 px-1.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition text-center">
+                    <input type="radio" name="viewMode" value="both" class="sr-only">
+                    <span class="text-xs xl:text-sm font-bold leading-tight">問題＋解答<br><span class="text-[11px] xl:text-xs font-medium opacity-80">縦2ページ</span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <span class="text-xs sm:text-sm font-bold text-slate-700 whitespace-nowrap">ラベル枠の色</span>
+                <div class="grid grid-cols-2 gap-1.5 flex-1 max-w-[290px]">
+                  <button type="button" data-theme="color" class="theme-btn px-2 py-2 rounded-xl border-2 border-[#8BC34A] bg-[#f4f9ec] text-xs xl:text-sm font-bold text-slate-800 transition whitespace-nowrap">
+                    カラー（薄緑）
+                  </button>
+                  <button type="button" data-theme="mono" class="theme-btn px-2 py-2 rounded-xl border border-slate-300 bg-white text-xs xl:text-sm font-bold text-slate-600 transition whitespace-nowrap">
+                    モノクロ（濃灰）
+                  </button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- 右カラム：各問題の個別編集（2列×最大5行で7〜10問を隙間なく一望） -->
+          <div class="lg:col-span-8 flex flex-col min-h-0">
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-4 flex-1 flex flex-col min-h-0">
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-shrink-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <span class="inline-flex w-6 h-6 rounded-full bg-slate-700 text-white text-xs items-center justify-center flex-shrink-0">4</span>
+                    <span>各問題の個別編集</span>
+                  </h2>
+                  <span id="editor-summary-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">全7問</span>
+                  <span id="duplicate-warning" class="hidden text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                    重複あり
+                  </span>
+                </div>
+
+                <button
+                  id="btn-goto-preview"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f1f8e7] hover:bg-[#e5f3d1] text-[#355c1c] border border-[#b7dc82] text-sm font-bold transition"
+                >
+                  <span>プレビューで確認する</span>
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- 個別問題グリッド（PCでは2列×最大5行で縦いっぱいに均等配置） -->
+              <div id="questions-editor-list" class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 lg:auto-rows-fr gap-2.5 py-2.5 overflow-y-auto panel-scroll">
+                <!-- JSで各問の編集カード（①〜⑩）を動的生成 -->
+              </div>
+
+              <!-- 下部ガイド -->
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600 flex-shrink-0">
+                <p>※〇の数が違えば同じ文面でも別問題として扱われ、同一問題の重複は自動で防ぎます。大きさや間隔はA4縦1枚に自動調整されます。</p>
+                <p class="font-bold text-blue-700 whitespace-nowrap">印刷推奨：A4縦・倍率100%・ヘッダーOFF</p>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         タブ2：プリントプレビュー画面（1枚は自動フィット、縦2枚は縦スクロール対応）
+         ====================================================================== -->
+    <main
+      id="tab-panel-preview"
+      role="tabpanel"
+      aria-labelledby="tab-btn-preview"
+      class="hidden flex-1 flex flex-col min-h-0 min-w-0 bg-[#dfe6ee] overflow-hidden"
+    >
+      <!-- プレビュー上部スリムバー（印刷時は非表示） -->
+      <div class="no-print flex-shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white/90 backdrop-blur border-b border-slate-200">
+        <div class="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
+          <span id="preview-status-badge" class="px-2.5 py-0.5 rounded-full bg-slate-100 font-bold text-slate-700 border border-slate-200">1ページ（問題のみ）</span>
+          <span id="actual-metrics-badge" class="text-[11px] text-slate-500"></span>
+          <span class="hidden md:inline text-slate-300">|</span>
+          <span class="hidden md:inline text-[11px] text-slate-500">※問題をクリックすると設定タブの該当行を開きます</span>
+        </div>
+
+        <!-- プレビュー上でもすぐ確認モードを切替可能 -->
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+            <button type="button" data-quick-view="question" class="quick-view-btn px-2.5 py-1 rounded-md text-xs font-bold transition">問題</button>
+            <button type="button" data-quick-view="answer" class="quick-view-btn px-2.5 py-1 rounded-md text-xs font-bold transition">解答</button>
+            <button type="button" data-quick-view="both" class="quick-view-btn px-2.5 py-1 rounded-md text-xs font-bold transition">2枚</button>
+          </div>
+          <span id="preview-fit-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+            自動サイズ調整
+          </span>
+        </div>
+      </div>
+
+      <!-- 端末画面サイズに自動フィットさせるプレビュー領域（問題＋解答時は縦スクロール可） -->
+      <div id="preview-scroll-area" class="preview-scroll-area panel-scroll flex-1 min-h-0 w-full overflow-hidden p-3 sm:p-4 flex justify-center items-center">
+        <div id="sheet-viewport-wrapper" class="sheet-viewport-wrapper">
+          <div id="sheet-scale-container" class="sheet-scale-container">
+            <!-- JSでA4シート（1枚または縦2枚）を動的生成 -->
+          </div>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- 操作フィードバック用トースト通知（alert()は一切使用しない・印刷時非表示） -->
+  <div id="toast-message" class="no-print fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 bg-slate-800 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
+    <span class="inline-block w-2 h-2 rounded-full bg-[#8BC34A]"></span>
+    <span id="toast-text">更新しました</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         定数定義（A4縦 210×297mm / 余白 12mm 14mm -> 有効幅 182mm）
+         ====================================================================== */
+      const CIRCLED_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+      const MIN_QUESTIONS = 7;
+      const MAX_QUESTIONS = 10;
+      const MIN_CIRCLES = 7;
+      const MAX_CIRCLES = 12;
+
+      // A4有効幅 182mm の内訳：[まえ](20mm) + 隙間(5mm) + SVG領域(132mm) + 隙間(5mm) + [うしろ](20mm)
+      const SVG_VIEW_WIDTH_MM = 132;
+      const MIN_GAP_MM = 1.6;
+      const MIN_DIAMETER_MM = 6.5;
+      const SHEET_GAP_PX = 24;
+      const A4_PX_FALLBACK_W = (210 * 96) / 25.4;
+      const A4_PX_FALLBACK_H = (297 * 96) / 25.4;
+
+      /* ======================================================================
+         アプリケーション状態 (State)
+         各問題が個別に total（〇の個数：7〜12）を持つ設計
+         ====================================================================== */
+      const state = {
+        activeTab: 'settings', // 'settings' | 'preview'
+        title: 'なんばん・なんばんめ',
+        showDate: true,
+        showName: true,
+        footer: '',
+        numQuestions: 7,
+        bulkCircles: 7,
+        mode: 'mix',
+        theme: 'color',       // 'color' | 'mono'
+        viewMode: 'question', // 'question' | 'answer' | 'both'
+        highlightedIndex: -1,
+        questions: []
+      };
+
+      /* ======================================================================
+         DOM要素参照キャッシュ
+         ====================================================================== */
+      const dom = {
+        tabBtnSettings: document.getElementById('tab-btn-settings'),
+        tabBtnPreview: document.getElementById('tab-btn-preview'),
+        tabPanelSettings: document.getElementById('tab-panel-settings'),
+        tabPanelPreview: document.getElementById('tab-panel-preview'),
+        tabPageCountBadge: document.getElementById('tab-page-count-badge'),
+        btnGotoPreview: document.getElementById('btn-goto-preview'),
+        btnRegenerate: document.getElementById('btn-regenerate'),
+        btnPrint: document.getElementById('btn-print'),
+        inputNumQuestions: document.getElementById('input-num-questions'),
+        inputBulkCircles: document.getElementById('input-bulk-circles'),
+        btnApplyBulkCircles: document.getElementById('btn-apply-bulk-circles'),
+        btnRandomizeCircles: document.getElementById('btn-randomize-circles'),
+        inputMode: document.getElementById('input-mode'),
+        modeHint: document.getElementById('mode-hint'),
+        questionsEditorList: document.getElementById('questions-editor-list'),
+        editorSummaryBadge: document.getElementById('editor-summary-badge'),
+        duplicateWarning: document.getElementById('duplicate-warning'),
+        inputTitle: document.getElementById('input-title'),
+        inputShowDate: document.getElementById('input-show-date'),
+        inputShowName: document.getElementById('input-show-name'),
+        inputFooter: document.getElementById('input-footer'),
+        themeButtons: document.querySelectorAll('.theme-btn'),
+        viewModeRadios: document.querySelectorAll('input[name="viewMode"]'),
+        viewModePills: document.querySelectorAll('.viewmode-pill'),
+        quickViewButtons: document.querySelectorAll('.quick-view-btn'),
+        previewScrollArea: document.getElementById('preview-scroll-area'),
+        sheetViewportWrapper: document.getElementById('sheet-viewport-wrapper'),
+        sheetScaleContainer: document.getElementById('sheet-scale-container'),
+        previewStatusBadge: document.getElementById('preview-status-badge'),
+        actualMetricsBadge: document.getElementById('actual-metrics-badge'),
+        previewFitBadge: document.getElementById('preview-fit-badge'),
+        toastMessage: document.getElementById('toast-message'),
+        toastText: document.getElementById('toast-text')
+      };
+
+      let toastTimer = null;
+      let resizeObserver = null;
+
+      /* ======================================================================
+         ユーティリティ関数
+         ====================================================================== */
+      function clamp(val, min, max) {
+        const num = Number(val);
+        if (Number.isNaN(num)) return min;
+        return Math.min(max, Math.max(min, num));
+      }
+
+      function randomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message) {
+        if (!dom.toastMessage || !dom.toastText) return;
+        dom.toastText.textContent = message;
+        dom.toastMessage.classList.remove('opacity-0', 'translate-y-2');
+        dom.toastMessage.classList.add('opacity-100', 'translate-y-0');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          dom.toastMessage.classList.remove('opacity-100', 'translate-y-0');
+          dom.toastMessage.classList.add('opacity-0', 'translate-y-2');
+        }, 2400);
+      }
+
+      /**
+       * 問題の重複判定用キーを生成する。
+       * 「〇」の個数（total）を含めるため、〇の数が違えば
+       * 同じ「方向・数値・種別（例：うしろから 3こ）」でも別問題として扱う。
+       */
+      function getQuestionKey(q) {
+        return `${q.total}_${q.direction}_${q.count}_${q.type}`;
+      }
+
+      function findDuplicateIndices(questions) {
+        const map = new Map();
+        questions.forEach((q, idx) => {
+          const key = getQuestionKey(q);
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(idx);
+        });
+        const duplicates = new Set();
+        map.forEach(indices => {
+          if (indices.length > 1) {
+            indices.forEach(idx => duplicates.add(idx));
+          }
+        });
+        return duplicates;
+      }
+
+      /* ======================================================================
+         問題生成・重複回避ロジック（〇の数が違えば別問題／完全重複ゼロ保証）
+         ====================================================================== */
+      function getCandidateCounts(total, type) {
+        // 〜こ（集合数）は 2 <= k <= total - 1 を優先
+        const preferred = [];
+        const edge = [];
+        for (let k = 1; k <= total; k++) {
+          if (type === 'nin' && (k === 1 || k === total)) {
+            edge.push(k);
+          } else {
+            preferred.push(k);
+          }
+        }
+        return { preferred, edge };
+      }
+
+      function pickUniqueCount(nums, total, direction, type, usedKeys) {
+        const shuffledNums = shuffle(nums);
+        for (const k of shuffledNums) {
+          const key = getQuestionKey({ total, direction, count: k, type });
+          if (!usedKeys.has(key)) return k;
+        }
+        return null;
+      }
+
+      /**
+       * 指定された total と usedKeys をもとに、絶対に重複しない問題を1つ見つけて返す。
+       * 同じ方向・種別の別数値を優先し、空きがなければモード制約内→全組み合わせの順に探索する。
+       */
+      function findUniqueAlternative(baseQ, usedKeys, mode) {
+        const total = clamp(baseQ.total, MIN_CIRCLES, MAX_CIRCLES);
+        const allowDirChange = mode !== 'front_only' && mode !== 'back_only';
+        const allowTypeChange = mode !== 'nin_only' && mode !== 'ninme_only';
+        const altDir = baseQ.direction === 'front' ? 'back' : 'front';
+        const altType = baseQ.type === 'nin' ? 'ninme' : 'nin';
+
+        const tryCombo = (direction, type) => {
+          const { preferred, edge } = getCandidateCounts(total, type);
+          let k = pickUniqueCount(preferred, total, direction, type, usedKeys);
+          if (k === null) {
+            k = pickUniqueCount(edge, total, direction, type, usedKeys);
+          }
+          if (k !== null) {
+            return { direction, count: k, type, total };
+          }
+          return null;
+        };
+
+        // 1. まずは元の方向・種別のまま別の数値で空きを探す
+        let picked = tryCombo(baseQ.direction, baseQ.type);
+        if (picked) return picked;
+
+        // 2. モード制約内で別方向を試す
+        if (allowDirChange) {
+          picked = tryCombo(altDir, baseQ.type);
+          if (picked) return picked;
+        }
+
+        // 3. モード制約内で別種別（元の方向→逆方向）を試す
+        if (allowTypeChange) {
+          picked = tryCombo(baseQ.direction, altType);
+          if (picked) return picked;
+          if (allowDirChange) {
+            picked = tryCombo(altDir, altType);
+            if (picked) return picked;
+          }
+        }
+
+        // 4. 最終フォールバック：モード制約を外して全組み合わせから重複しない問題を確実に選出
+        for (const direction of shuffle(['front', 'back'])) {
+          for (const type of shuffle(['nin', 'ninme'])) {
+            picked = tryCombo(direction, type);
+            if (picked) return picked;
+          }
+        }
+
+        return null;
+      }
+
+      /**
+       * 各問題の「〇」の個数を更新しつつ、範囲外補正および重複の自動解消を行う。
+       */
+      function applyTotalsWithoutDuplicates(questions, nextTotals, mode) {
+        const resolved = new Array(questions.length).fill(null);
+        const usedKeys = new Set();
+        const pendingIndices = [];
+        let clampedCount = 0;
+        let dedupCount = 0;
+
+        // 1パス目：元の数値が範囲内で、かつ重複しない問題をそのまま優先確定
+        questions.forEach((q, idx) => {
+          const nextTotal = clamp(nextTotals[idx], MIN_CIRCLES, MAX_CIRCLES);
+          if (q.count <= nextTotal) {
+            const candidate = { direction: q.direction, count: q.count, type: q.type, total: nextTotal };
+            const key = getQuestionKey(candidate);
+            if (!usedKeys.has(key)) {
+              usedKeys.add(key);
+              resolved[idx] = candidate;
+              return;
+            }
+          }
+          pendingIndices.push(idx);
+        });
+
+        // 2パス目：範囲外補正や重複が発生した問題だけを重複しない別問題へ差し替え
+        pendingIndices.forEach(idx => {
+          const q = questions[idx];
+          const nextTotal = clamp(nextTotals[idx], MIN_CIRCLES, MAX_CIRCLES);
+          if (q.count > nextTotal) clampedCount++;
+          else dedupCount++;
+
+          const alt = findUniqueAlternative(
+            { direction: q.direction, count: Math.min(q.count, nextTotal), type: q.type, total: nextTotal },
+            usedKeys,
+            mode
+          );
+          if (alt) {
+            usedKeys.add(getQuestionKey(alt));
+            resolved[idx] = alt;
+          } else {
+            resolved[idx] = { direction: q.direction, count: Math.min(q.count, nextTotal), type: q.type, total: nextTotal };
+          }
+        });
+
+        return { questions: resolved, clampedCount, dedupCount };
+      }
+
+      function generateRandomQuestions(mode, numQuestions, totalsInput, existingQuestions) {
+        const count = clamp(numQuestions, MIN_QUESTIONS, MAX_QUESTIONS);
+        const existing = Array.isArray(existingQuestions) ? existingQuestions.slice(0, count) : [];
+
+        // 各問の〇の個数配列を用意
+        const totals = [];
+        for (let i = 0; i < count; i++) {
+          const raw = Array.isArray(totalsInput) && totalsInput[i] ? totalsInput[i] : state.bulkCircles;
+          totals.push(clamp(raw, MIN_CIRCLES, MAX_CIRCLES));
+        }
+
+        // 既存問題を先頭に保持したままキーを登録し、追加生成時の重複を完全に防ぐ
+        const usedKeys = new Set();
+        const result = [];
+        const comboCounts = {
+          front_nin: 0,
+          front_ninme: 0,
+          back_nin: 0,
+          back_ninme: 0
+        };
+
+        existing.forEach((q, idx) => {
+          const item = {
+            direction: q.direction,
+            count: clamp(q.count, 1, totals[idx]),
+            type: q.type,
+            total: totals[idx]
+          };
+          usedKeys.add(getQuestionKey(item));
+          const comboKey = `${item.direction}_${item.type}`;
+          if (Object.prototype.hasOwnProperty.call(comboCounts, comboKey)) {
+            comboCounts[comboKey]++;
+          }
+          result.push(item);
+        });
+
+        // モードに応じて割り当て可能な「方向 × 種別」の組み合わせを決定
+        let allowedCombos = [];
+        if (mode === 'front_only') {
+          allowedCombos = [
+            { direction: 'front', type: 'nin' },
+            { direction: 'front', type: 'ninme' }
+          ];
+        } else if (mode === 'back_only') {
+          allowedCombos = [
+            { direction: 'back', type: 'nin' },
+            { direction: 'back', type: 'ninme' }
+          ];
+        } else if (mode === 'nin_only') {
+          allowedCombos = [
+            { direction: 'front', type: 'nin' },
+            { direction: 'back', type: 'nin' }
+          ];
+        } else if (mode === 'ninme_only') {
+          allowedCombos = [
+            { direction: 'front', type: 'ninme' },
+            { direction: 'back', type: 'ninme' }
+          ];
+        } else {
+          allowedCombos = [
+            { direction: 'front', type: 'nin' },
+            { direction: 'front', type: 'ninme' },
+            { direction: 'back', type: 'nin' },
+            { direction: 'back', type: 'ninme' }
+          ];
+        }
+
+        // 出現回数が少ない組み合わせを優先してスロットを割り当て、バランスを保つ
+        const needed = count - result.length;
+        let slots = [];
+        for (let i = 0; i < needed; i++) {
+          const candidates = shuffle(allowedCombos);
+          candidates.sort((a, b) => comboCounts[`${a.direction}_${a.type}`] - comboCounts[`${b.direction}_${b.type}`]);
+          const chosenCombo = candidates[0];
+          slots.push({ direction: chosenCombo.direction, type: chosenCombo.type });
+          comboCounts[`${chosenCombo.direction}_${chosenCombo.type}`]++;
+        }
+        slots = shuffle(slots);
+
+        for (let i = 0; i < slots.length; i++) {
+          const qIdx = result.length;
+          const slot = slots[i];
+          const total = totals[qIdx];
+          const item = findUniqueAlternative(
+            { direction: slot.direction, count: 1, type: slot.type, total },
+            usedKeys,
+            mode
+          );
+          if (item) {
+            usedKeys.add(getQuestionKey(item));
+            result.push(item);
+          }
+        }
+
+        return result;
+      }
+
+      /* ======================================================================
+         「〇」の寸法・自動スケーリング計算（7〜10問・可変個数でもA4縦1枚に確実に収める）
+         ====================================================================== */
+      function computeLayoutMetrics() {
+        const qCount = state.numQuestions;
+        // 視覚的一貫性のため、全問の中で最大の「〇」の個数から統一サイズを算出する
+        const maxTotal = Math.max(MIN_CIRCLES, ...state.questions.map(q => q.total || state.bulkCircles));
+
+        // 1. 縦方向（A4有効高 270mm 安全バッファ込み・全体指示文廃止分を問題領域へ還元）
+        const usableHeightMm = 270;
+        const isDense = qCount === 9 || qCount === 10;
+
+        let headerEstMm = 0;
+        if (isDense) {
+          headerEstMm = 4.2;
+          if (state.showDate || state.title.trim()) headerEstMm += 11.8;
+          if (state.showName) headerEstMm += 9.5;
+        } else {
+          headerEstMm = 5.5;
+          if (state.showDate || state.title.trim()) headerEstMm += 13.8;
+          if (state.showName) headerEstMm += 11.2;
+        }
+
+        const footerEstMm = state.footer.trim() ? 6.5 : 0;
+        const availForQuestionsMm = usableHeightMm - headerEstMm - footerEstMm;
+        const heightPerQuestionMm = availForQuestionsMm / qCount;
+
+        // 問題数に応じた問題文サイズ（大きめ）・上下余白・希望直径（赤ぬりつぶし前提で一回り小さめ＆縦余白に余裕）
+        const presetByCount = {
+          7:  { fontPt: 15.5, marginMm: 2.0, padMm: 2.0, baseDiam: 9.6, baseGap: 4.5, vReserve: 3.6 },
+          8:  { fontPt: 14.8, marginMm: 1.7, padMm: 1.6, baseDiam: 9.2, baseGap: 4.2, vReserve: 3.0 },
+          9:  { fontPt: 14.0, marginMm: 1.4, padMm: 1.2, baseDiam: 8.9, baseGap: 4.0, vReserve: 2.5 },
+          10: { fontPt: 13.2, marginMm: 1.2, padMm: 1.0, baseDiam: 8.6, baseGap: 3.8, vReserve: 2.2 }
+        };
+        const cfg = presetByCount[clamp(qCount, MIN_QUESTIONS, MAX_QUESTIONS)];
+
+        // 問題文1行の高さ目安（強調部分の 1.08em を加味・pt -> mm ≒ 0.353mm）＋ 上下余白
+        const textRowEstMm = cfg.fontPt * 1.08 * 0.353 * 1.22 + cfg.marginMm + cfg.padMm;
+        const maxDiamByHeight = Math.max(MIN_DIAMETER_MM, heightPerQuestionMm - textRowEstMm - cfg.vReserve);
+
+        let diameter = Math.min(cfg.baseDiam, maxDiamByHeight);
+        let gap = cfg.baseGap;
+
+        // 2. 横方向（SVG幅 132mm の左右端を固定し、各問の〇の個数に応じて均等配置する）
+        const strokeCircleMm = diameter >= 9.2 ? 0.52 : 0.45;
+        const strokeAnswerMm = diameter >= 9.2 ? 0.58 : 0.50;
+        const sideBufferMm = strokeAnswerMm * 2 + 1.0;
+        const maxW = SVG_VIEW_WIDTH_MM - sideBufferMm * 2;
+
+        // 最大個数（maxTotal）が左右端内に最小間隔 MIN_GAP_MM 以上で収まるよう直径を決定
+        const reqWidth = maxTotal * diameter + (maxTotal - 1) * gap;
+        if (reqWidth > maxW) {
+          gap = (maxW - maxTotal * diameter) / (maxTotal - 1);
+          if (gap < MIN_GAP_MM) {
+            gap = MIN_GAP_MM;
+            diameter = clamp((maxW - (maxTotal - 1) * gap) / maxTotal, MIN_DIAMETER_MM, maxDiamByHeight);
+          }
+        }
+
+        // 端数丸めで最小間隔を下回らないよう直径は小数第2位で切り捨て
+        const finalDiameter = Math.floor(diameter * 100) / 100;
+        const finalSideBuffer = Number(sideBufferMm.toFixed(2));
+        const r = finalDiameter / 2;
+
+        // 最初（左端）と最後（右端）の〇の中心座標を全問共通で固定
+        const firstCx = finalSideBuffer + r;
+        const lastCx = SVG_VIEW_WIDTH_MM - finalSideBuffer - r;
+        const maxGap = maxTotal > 1 ? (lastCx - firstCx) / (maxTotal - 1) - finalDiameter : 0;
+
+        const svgHeightMm = finalDiameter + strokeAnswerMm * 2 + 0.8;
+        const centerY = svgHeightMm / 2;
+
+        return {
+          diameter: finalDiameter,
+          gap: Number(maxGap.toFixed(2)),
+          firstCx: Number(firstCx.toFixed(3)),
+          lastCx: Number(lastCx.toFixed(3)),
+          strokeCircleMm,
+          strokeAnswerMm,
+          svgHeightMm: Number(svgHeightMm.toFixed(2)),
+          centerY: Number(centerY.toFixed(2)),
+          questionFontPt: cfg.fontPt,
+          questionTextMarginMm: cfg.marginMm,
+          isDense,
+          maxTotal
+        };
+      }
+
+      /* ======================================================================
+         SVG描画：「〇」列（両端固定・均等配置）＋ 解答（赤塗りつぶし）
+         ====================================================================== */
+      function buildCirclesSvgHtml(question, metrics, showAnswer) {
+        const n = clamp(question.total || state.bulkCircles, MIN_CIRCLES, MAX_CIRCLES);
+        const { diameter, firstCx, lastCx, strokeCircleMm, strokeAnswerMm, svgHeightMm, centerY } = metrics;
+        const r = diameter / 2;
+
+        // 最初と最後の〇の中心座標を固定し、必要な個数 n を等間隔（均等な幅）で配置する
+        const step = n > 1 ? (lastCx - firstCx) / (n - 1) : 0;
+
+        // 解答時に塗りつぶす対象インデックス集合（順序数：〜こめ / 集合数：〜こ）
+        const filledIndices = new Set();
+        if (showAnswer) {
+          const k = clamp(question.count, 1, n);
+          if (question.type === 'ninme') {
+            // 【順序数：〜こめ】該当する 1個だけを赤く塗りつぶす
+            const targetIdx = question.direction === 'front' ? k - 1 : n - k;
+            filledIndices.add(targetIdx);
+          } else {
+            // 【集合数：〜こ】該当する連続した k 個をすべて赤く塗りつぶす
+            const startIdx = question.direction === 'front' ? 0 : n - k;
+            const endIdx = question.direction === 'front' ? k - 1 : n - 1;
+            for (let j = startIdx; j <= endIdx; j++) {
+              filledIndices.add(j);
+            }
+          }
+        }
+
+        // SVG <circle> の fill 属性で直接塗りつぶすため、背景グラフィックOFF印刷でも確実に描画される
+        let circlesMarkup = '';
+        for (let i = 0; i < n; i++) {
+          const cx = n > 1 ? firstCx + i * step : SVG_VIEW_WIDTH_MM / 2;
+          const isFilled = filledIndices.has(i);
+          const fillColor = isFilled ? '#E53935' : '#FFFFFF';
+          const strokeColor = isFilled ? '#B71C1C' : '#222222';
+          const strokeW = isFilled ? strokeAnswerMm : strokeCircleMm;
+          circlesMarkup += `<circle cx="${cx.toFixed(2)}" cy="${centerY.toFixed(2)}" r="${r.toFixed(2)}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeW}" />`;
+        }
+
+        return `
+          <svg
+            class="circles-svg"
+            viewBox="0 0 ${SVG_VIEW_WIDTH_MM} ${svgHeightMm}"
+            style="width: ${SVG_VIEW_WIDTH_MM}mm; height: ${svgHeightMm}mm;"
+            role="img"
+            aria-label="〇が ${n} こ ならんでいます"
+          >
+            ${circlesMarkup}
+          </svg>
+        `;
+      }
+
+      /* ======================================================================
+         A4シート1枚分のHTML生成
+         ====================================================================== */
+      function buildSheetHtml(options) {
+        const { showAnswer, pageBreakAfter, pageTagText, metrics } = options;
+        const themeClass = state.theme === 'mono' ? 'theme-mono' : 'theme-color';
+        const densityClass = metrics.isDense ? 'is-dense' : '';
+        const showTopRow = Boolean(state.title.trim() || state.showDate || showAnswer);
+
+        // 画面プレビュー用のページ番号ラベル（印刷時は非表示）
+        const tagHtml = pageTagText
+          ? `<div class="sheet-page-tag">${escapeHtml(pageTagText)}</div>`
+          : '';
+
+        // ヘッダー（全体指示文・学年ラベルは廃止）
+        const titleHtml = state.title.trim()
+          ? `<h2 class="sheet-title">${escapeHtml(state.title.trim())}</h2>`
+          : '';
+        const answerBadgeHtml = showAnswer
+          ? `<span class="answer-badge">かいとう</span>`
+          : '';
+        const dateHtml = state.showDate
+          ? `<div class="date-box"><span class="date-blank-label">ひにち</span><span class="date-blank"></span><span>がつ</span><span class="date-blank"></span><span>にち</span></div>`
+          : '';
+        const topRowHtml = showTopRow
+          ? `
+            <div class="header-top-row">
+              <div class="header-left-group">
+                <div class="sheet-title-wrap">
+                  ${titleHtml}
+                  ${answerBadgeHtml}
+                </div>
+              </div>
+              ${dateHtml}
+            </div>
+          `
+          : '';
+        const nameRowHtml = state.showName
+          ? `<div class="name-row"><span class="name-label">なまえ</span></div>`
+          : '';
+        const headerHtml = `
+          <header class="sheet-header">
+            ${topRowHtml}
+            ${nameRowHtml}
+          </header>
+        `;
+
+        // 問題リスト（「①　まえから　4こ　をぬりつぶしましょう。」形式＋太字強調）
+        let questionsHtml = '<div class="questions-container">';
+        state.questions.forEach((q, idx) => {
+          const dirText = q.direction === 'front' ? 'まえから' : 'うしろから';
+          const typeText = q.type === 'nin' ? 'こ' : 'こめ';
+          const isHighlighted = state.highlightedIndex === idx ? 'is-highlighted' : '';
+          const svgHtml = buildCirclesSvgHtml(q, metrics, showAnswer);
+
+          questionsHtml += `
+            <section class="question-block ${isHighlighted}" data-q-index="${idx}" title="クリックして設定タブでこの問題を編集">
+              <div class="question-text-row" style="font-size: ${metrics.questionFontPt}pt; margin-bottom: ${metrics.questionTextMarginMm}mm;">
+                <span class="question-num-circle">${CIRCLED_NUMBERS[idx]}</span>
+                <span><span class="question-text-emphasis">${dirText}　${q.count}${typeText}</span>　をぬりつぶしましょう。</span>
+              </div>
+              <div class="question-figure-row">
+                <div class="dir-label ${themeClass}">まえ</div>
+                <div class="circles-svg-wrap">${svgHtml}</div>
+                <div class="dir-label ${themeClass}">うしろ</div>
+              </div>
+            </section>
+          `;
+        });
+        questionsHtml += '</div>';
+
+        // フッター（空欄時は非表示）
+        const footerHtml = state.footer.trim()
+          ? `<footer class="sheet-footer">${escapeHtml(state.footer.trim())}</footer>`
+          : '';
+
+        return `
+          <article class="a4-sheet ${densityClass} ${pageBreakAfter ? 'print-page-break' : ''}">
+            ${tagHtml}
+            ${headerHtml}
+            ${questionsHtml}
+            ${footerHtml}
+          </article>
+        `;
+      }
+
+      /* ======================================================================
+         UI状態同期ヘルパー
+         ====================================================================== */
+      function updateModeHint() {
+        if (!dom.modeHint) return;
+        const hints = {
+          mix: '「まえから／うしろから」と「こ／こめ」をバランス良く混ぜて重複なしで出題します（〇の数が違えば別問題）。',
+          front_only: 'すべての問題を「まえから」方向で出題します（こ／こめ混在）。',
+          back_only: 'すべての問題を「うしろから」方向で出題します（こ／こめ混在）。',
+          nin_only: '「〜こ」（集合数）のみを出題します。両端を除く数値を優先します。',
+          ninme_only: '「〜こめ」（順序数）のみを出題します。'
+        };
+        dom.modeHint.textContent = hints[state.mode] || '';
+      }
+
+      function syncThemeUI() {
+        dom.themeButtons.forEach(btn => {
+          const isActive = btn.getAttribute('data-theme') === state.theme;
+          btn.classList.toggle('border-2', isActive);
+          btn.classList.toggle('border-[#8BC34A]', isActive);
+          btn.classList.toggle('bg-[#f4f9ec]', isActive);
+          btn.classList.toggle('text-slate-800', isActive);
+          btn.classList.toggle('border', !isActive);
+          btn.classList.toggle('border-slate-300', !isActive);
+          btn.classList.toggle('bg-white', !isActive);
+          btn.classList.toggle('text-slate-600', !isActive);
+        });
+      }
+
+      function syncViewModeUI() {
+        dom.viewModeRadios.forEach(radio => {
+          radio.checked = radio.value === state.viewMode;
+        });
+        dom.viewModePills.forEach(pill => {
+          const radio = pill.querySelector('input[type="radio"]');
+          const isActive = Boolean(radio && radio.value === state.viewMode);
+          pill.classList.toggle('border-[#8BC34A]', isActive);
+          pill.classList.toggle('bg-[#f1f8e7]', isActive);
+          pill.classList.toggle('text-[#355c1c]', isActive);
+          pill.classList.toggle('ring-1', isActive);
+          pill.classList.toggle('ring-[#8BC34A]', isActive);
+          pill.classList.toggle('border-slate-200', !isActive);
+          pill.classList.toggle('bg-slate-50', !isActive);
+          pill.classList.toggle('text-slate-700', !isActive);
+        });
+        dom.quickViewButtons.forEach(btn => {
+          const isActive = btn.getAttribute('data-quick-view') === state.viewMode;
+          btn.classList.toggle('bg-white', isActive);
+          btn.classList.toggle('text-[#355c1c]', isActive);
+          btn.classList.toggle('shadow-sm', isActive);
+          btn.classList.toggle('text-slate-600', !isActive);
+        });
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName === 'preview' ? 'preview' : 'settings';
+        const isPreview = state.activeTab === 'preview';
+
+        dom.tabPanelSettings.classList.toggle('hidden', isPreview);
+        dom.tabPanelPreview.classList.toggle('hidden', !isPreview);
+
+        dom.tabBtnSettings.setAttribute('aria-selected', String(!isPreview));
+        dom.tabBtnPreview.setAttribute('aria-selected', String(isPreview));
+
+        const activeClasses = ['shadow-sm', 'bg-white', 'text-[#355c1c]', 'ring-1', 'ring-slate-200'];
+        const inactiveClasses = ['text-slate-600', 'hover:text-slate-900'];
+
+        activeClasses.forEach(cls => {
+          dom.tabBtnSettings.classList.toggle(cls, !isPreview);
+          dom.tabBtnPreview.classList.toggle(cls, isPreview);
+        });
+        inactiveClasses.forEach(cls => {
+          dom.tabBtnSettings.classList.toggle(cls, isPreview);
+          dom.tabBtnPreview.classList.toggle(cls, !isPreview);
+        });
+
+        if (isPreview) {
+          requestAnimationFrame(() => applyPreviewZoom());
+        }
+      }
+
+      /* ======================================================================
+         UIレンダリング：各問題の個別編集カード（①〜⑩）
+         ====================================================================== */
+      function renderQuestionsEditor() {
+        const duplicates = findDuplicateIndices(state.questions);
+        if (dom.editorSummaryBadge) {
+          dom.editorSummaryBadge.textContent = `全${state.questions.length}問`;
+        }
+        if (dom.duplicateWarning) {
+          dom.duplicateWarning.classList.toggle('hidden', duplicates.size === 0);
+        }
+
+        let html = '';
+        state.questions.forEach((q, idx) => {
+          const isDup = duplicates.has(idx);
+          const isHighlighted = state.highlightedIndex === idx;
+          const dirText = q.direction === 'front' ? 'まえから' : 'うしろから';
+          const typeText = q.type === 'nin' ? 'こ' : 'こめ';
+
+          // 〇の個数選択肢（7 〜 12）
+          let totalOptions = '';
+          for (let t = MIN_CIRCLES; t <= MAX_CIRCLES; t++) {
+            totalOptions += `<option value="${t}" ${q.total === t ? 'selected' : ''}>〇${t}こ</option>`;
+          }
+
+          // 問題数値選択肢（1 〜 q.total）
+          let countOptions = '';
+          for (let k = 1; k <= q.total; k++) {
+            countOptions += `<option value="${k}" ${q.count === k ? 'selected' : ''}>${k}</option>`;
+          }
+
+          // 視覚的に〇の個数を確認できるミニドット行
+          let miniDots = '';
+          for (let d = 0; d < q.total; d++) {
+            miniDots += '<span class="inline-block w-2.5 h-2.5 xl:w-3 xl:h-3 rounded-full border-[1.5px] border-slate-500 bg-white"></span>';
+          }
+
+          html += `
+            <div data-editor-row="${idx}" class="editor-row flex flex-col justify-center gap-2 px-2.5 xl:px-3 py-2.5 rounded-xl border transition ${
+              isHighlighted
+                ? 'border-[#8BC34A] bg-[#f4f9ec] ring-2 ring-[#8BC34A]/60'
+                : isDup
+                  ? 'border-amber-300 bg-amber-50'
+                  : 'border-slate-200 bg-slate-50/70 hover:bg-white'
+            }">
+              <div class="flex items-center gap-1 xl:gap-1.5">
+                <span class="font-bold text-base text-slate-800 w-5 xl:w-6 text-center flex-shrink-0">${CIRCLED_NUMBERS[idx]}</span>
+
+                <select data-field="total" data-index="${idx}" aria-label="問題${idx + 1}の〇の個数" class="w-[70px] xl:w-[82px] flex-shrink-0 rounded-lg border border-[#b7dc82] bg-[#f6fbf0] px-1 xl:px-1.5 py-1.5 text-xs xl:text-sm font-bold text-[#355c1c] focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                  ${totalOptions}
+                </select>
+
+                <select data-field="direction" data-index="${idx}" aria-label="問題${idx + 1}の方向" class="flex-1 min-w-[78px] rounded-lg border border-slate-300 bg-white px-1 xl:px-2 py-1.5 text-xs xl:text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                  <option value="front" ${q.direction === 'front' ? 'selected' : ''}>まえから</option>
+                  <option value="back" ${q.direction === 'back' ? 'selected' : ''}>うしろから</option>
+                </select>
+
+                <select data-field="count" data-index="${idx}" aria-label="問題${idx + 1}の数値" class="w-[44px] xl:w-[52px] flex-shrink-0 rounded-lg border border-slate-300 bg-white px-1 py-1.5 text-xs xl:text-sm font-bold text-center text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                  ${countOptions}
+                </select>
+
+                <select data-field="type" data-index="${idx}" aria-label="問題${idx + 1}の種別" class="w-[52px] xl:w-[64px] flex-shrink-0 rounded-lg border border-slate-300 bg-white px-1 xl:px-1.5 py-1.5 text-xs xl:text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8BC34A]">
+                  <option value="nin" ${q.type === 'nin' ? 'selected' : ''}>こ</option>
+                  <option value="ninme" ${q.type === 'ninme' ? 'selected' : ''}>こめ</option>
+                </select>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pl-6 xl:pl-7 pr-0.5">
+                <div class="flex items-center flex-wrap gap-1" aria-hidden="true">${miniDots}</div>
+                <span class="text-xs font-bold text-slate-600 whitespace-nowrap">${dirText} ${q.count}${typeText}</span>
+              </div>
+            </div>
+          `;
+        });
+
+        dom.questionsEditorList.innerHTML = html;
+      }
+
+      /* ======================================================================
+         プレビュー描画 & 端末サイズへの自動フィット計算
+         ====================================================================== */
+      function applyPreviewZoom() {
+        const scrollArea = dom.previewScrollArea;
+        const wrapper = dom.sheetViewportWrapper;
+        const scaleContainer = dom.sheetScaleContainer;
+        if (!scrollArea || !wrapper || !scaleContainer) return;
+
+        const isBoth = state.viewMode === 'both';
+
+        // 問題＋解答の2枚表示時は縦スクロールを有効にし、1枚表示時はスクロールなしで全体フィット
+        if (isBoth) {
+          scrollArea.classList.remove('overflow-hidden', 'items-center');
+          scrollArea.classList.add('overflow-y-auto', 'overflow-x-hidden', 'items-start');
+        } else {
+          scrollArea.classList.remove('overflow-y-auto', 'overflow-x-hidden', 'items-start');
+          scrollArea.classList.add('overflow-hidden', 'items-center');
+          scrollArea.scrollTop = 0;
+        }
+
+        const areaW = scrollArea.clientWidth;
+        const areaH = scrollArea.clientHeight;
+        // プレビュータブ非表示中など幅・高さが取得できない場合は次回表示時に再計算
+        if (areaW <= 0 || areaH <= 0) return;
+
+        const computedStyle = window.getComputedStyle(scrollArea);
+        const padX = (parseFloat(computedStyle.paddingLeft) || 16) + (parseFloat(computedStyle.paddingRight) || 16);
+        const padY = (parseFloat(computedStyle.paddingTop) || 16) + (parseFloat(computedStyle.paddingBottom) || 16);
+
+        const availW = Math.max(200, areaW - padX);
+        const availH = Math.max(200, areaH - padY);
+
+        const firstSheet = scaleContainer.querySelector('.a4-sheet');
+        const sheetW = (firstSheet && firstSheet.offsetWidth) || A4_PX_FALLBACK_W;
+        const sheetH = (firstSheet && firstSheet.offsetHeight) || A4_PX_FALLBACK_H;
+        const totalSheetsH = isBoth ? sheetH * 2 + SHEET_GAP_PX : sheetH;
+
+        // 1枚表示時は全体が完全に収まる倍率、2枚表示時は1ページ分が見やすい倍率に自動調整
+        const scaleByW = availW / sheetW;
+        const scaleByH = availH / sheetH;
+        const scale = Math.max(0.25, Math.min(scaleByW, scaleByH, 1.3));
+
+        scaleContainer.style.width = `${sheetW}px`;
+        scaleContainer.style.height = `${totalSheetsH}px`;
+        scaleContainer.style.transform = `scale(${scale.toFixed(4)})`;
+
+        wrapper.style.width = `${Math.ceil(sheetW * scale)}px`;
+        wrapper.style.height = `${Math.ceil(totalSheetsH * scale)}px`;
+
+        if (dom.previewFitBadge) {
+          dom.previewFitBadge.textContent = isBoth
+            ? `縦2枚・スクロール可（${Math.round(scale * 100)}%）`
+            : `自動サイズ調整（${Math.round(scale * 100)}%）`;
+        }
+      }
+
+      function renderPreview() {
+        const metrics = computeLayoutMetrics();
+        const isBoth = state.viewMode === 'both';
+
+        let sheetsHtml = '';
+        if (state.viewMode === 'question') {
+          sheetsHtml = buildSheetHtml({
+            showAnswer: false,
+            pageBreakAfter: false,
+            pageTagText: 'もんだい（1 / 1）',
+            metrics
+          });
+        } else if (state.viewMode === 'answer') {
+          sheetsHtml = buildSheetHtml({
+            showAnswer: true,
+            pageBreakAfter: false,
+            pageTagText: 'かいとう（1 / 1）',
+            metrics
+          });
+        } else {
+          sheetsHtml =
+            buildSheetHtml({
+              showAnswer: false,
+              pageBreakAfter: true,
+              pageTagText: 'もんだい（1 / 2）',
+              metrics
+            }) +
+            buildSheetHtml({
+              showAnswer: true,
+              pageBreakAfter: false,
+              pageTagText: 'かいとう（2 / 2）',
+              metrics
+            });
+        }
+
+        dom.sheetScaleContainer.innerHTML = sheetsHtml;
+
+        // ステータスバッジ・ページ数バッジ更新
+        if (dom.tabPageCountBadge) {
+          dom.tabPageCountBadge.textContent = isBoth ? '2枚' : '1枚';
+        }
+        if (dom.previewStatusBadge) {
+          if (state.viewMode === 'question') dom.previewStatusBadge.textContent = '1ページ（問題のみ）';
+          else if (state.viewMode === 'answer') dom.previewStatusBadge.textContent = '1ページ（解答・赤ぬり）';
+          else dom.previewStatusBadge.textContent = '縦2ページ（問題＋解答）';
+        }
+        if (dom.actualMetricsBadge) {
+          dom.actualMetricsBadge.textContent = `〇直径 ${metrics.diameter}mm ／ 両端固定・均等配置（最大${metrics.maxTotal}個）`;
+        }
+
+        // プレビュー上の問題ブロッククリックで設定タブの該当問題を開く
+        const blocks = dom.sheetScaleContainer.querySelectorAll('.question-block');
+        blocks.forEach(block => {
+          block.addEventListener('click', () => {
+            const idx = Number(block.getAttribute('data-q-index'));
+            if (Number.isNaN(idx)) return;
+            state.highlightedIndex = idx;
+            renderQuestionsEditor();
+            switchTab('settings');
+            renderPreview();
+            requestAnimationFrame(() => {
+              const targetRow = dom.questionsEditorList.querySelector(`[data-editor-row="${idx}"]`);
+              if (targetRow && targetRow.scrollIntoView) {
+                targetRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }
+            });
+          });
+        });
+
+        syncViewModeUI();
+        applyPreviewZoom();
+      }
+
+      /* ======================================================================
+         イベントバインド
+         ====================================================================== */
+      function bindEvents() {
+        // タブ切替
+        dom.tabBtnSettings.addEventListener('click', () => switchTab('settings'));
+        dom.tabBtnPreview.addEventListener('click', () => switchTab('preview'));
+        dom.btnGotoPreview.addEventListener('click', () => switchTab('preview'));
+
+        // 問題再作成（現在の各問の〇の個数を維持して重複なしで再生成）
+        dom.btnRegenerate.addEventListener('click', () => {
+          const currentTotals = state.questions.map(q => q.total);
+          state.questions = generateRandomQuestions(state.mode, state.numQuestions, currentTotals, []);
+          state.highlightedIndex = -1;
+          renderQuestionsEditor();
+          renderPreview();
+          showToast('もんだいを重複なしでつくりなおしました！');
+        });
+
+        // 印刷 / PDF保存
+        dom.btnPrint.addEventListener('click', () => {
+          try {
+            window.print();
+          } catch (err) {
+            console.error('印刷ダイアログの起動に失敗しました:', err);
+            showToast('この環境では印刷ダイアログを開けませんでした');
+          }
+        });
+
+        // ヘッダー・フッター入力
+        dom.inputTitle.addEventListener('input', (e) => {
+          state.title = e.target.value;
+          renderPreview();
+        });
+        dom.inputFooter.addEventListener('input', (e) => {
+          state.footer = e.target.value;
+          renderPreview();
+        });
+        dom.inputShowDate.addEventListener('change', (e) => {
+          state.showDate = Boolean(e.target.checked);
+          renderPreview();
+        });
+        dom.inputShowName.addEventListener('change', (e) => {
+          state.showName = Boolean(e.target.checked);
+          renderPreview();
+        });
+
+        // 出題モード変更
+        dom.inputMode.addEventListener('change', (e) => {
+          state.mode = e.target.value;
+          updateModeHint();
+          const currentTotals = state.questions.map(q => q.total);
+          state.questions = generateRandomQuestions(state.mode, state.numQuestions, currentTotals, []);
+          state.highlightedIndex = -1;
+          renderQuestionsEditor();
+          renderPreview();
+          showToast('出題モードを変更してもんだいを作り直しました');
+        });
+
+        // 問題数変更（7〜10問：既存問題を保持したまま、増やした分も重複ゼロで追加生成）
+        dom.inputNumQuestions.addEventListener('change', (e) => {
+          const nextNum = clamp(Number(e.target.value), MIN_QUESTIONS, MAX_QUESTIONS);
+          const prevNum = state.numQuestions;
+          state.numQuestions = nextNum;
+
+          if (nextNum < prevNum) {
+            state.questions = state.questions.slice(0, nextNum);
+          } else {
+            const totals = [];
+            for (let i = 0; i < nextNum; i++) {
+              totals.push(i < state.questions.length ? state.questions[i].total : state.bulkCircles);
+            }
+            state.questions = generateRandomQuestions(state.mode, nextNum, totals, state.questions);
+          }
+
+          state.highlightedIndex = -1;
+          renderQuestionsEditor();
+          renderPreview();
+          showToast(`問題数を ${nextNum}問 に変更しました`);
+        });
+
+        // 一括個数セレクト
+        dom.inputBulkCircles.addEventListener('change', (e) => {
+          state.bulkCircles = clamp(Number(e.target.value), MIN_CIRCLES, MAX_CIRCLES);
+        });
+
+        // 全問に〇の個数を一括適用（重複や範囲外が出た問題のみ自動調整）
+        dom.btnApplyBulkCircles.addEventListener('click', () => {
+          const targetTotal = clamp(Number(dom.inputBulkCircles.value), MIN_CIRCLES, MAX_CIRCLES);
+          state.bulkCircles = targetTotal;
+          const nextTotals = state.questions.map(() => targetTotal);
+          const { questions, clampedCount, dedupCount } = applyTotalsWithoutDuplicates(
+            state.questions,
+            nextTotals,
+            state.mode
+          );
+          state.questions = questions;
+          renderQuestionsEditor();
+          renderPreview();
+
+          const notes = [];
+          if (clampedCount > 0) notes.push(`数値補正${clampedCount}問`);
+          if (dedupCount > 0) notes.push(`重複回避${dedupCount}問`);
+          showToast(
+            notes.length > 0
+              ? `全問を〇${targetTotal}個にしました（${notes.join('・')}を自動調整）`
+              : `全問の「〇」を ${targetTotal}個 にそろえました`
+          );
+        });
+
+        // 各問の〇の個数をランダム変更（7〜12個・重複や範囲外が出た問題のみ自動調整）
+        dom.btnRandomizeCircles.addEventListener('click', () => {
+          const nextTotals = state.questions.map(() => randomInt(MIN_CIRCLES, MAX_CIRCLES));
+          const { questions, clampedCount, dedupCount } = applyTotalsWithoutDuplicates(
+            state.questions,
+            nextTotals,
+            state.mode
+          );
+          state.questions = questions;
+          renderQuestionsEditor();
+          renderPreview();
+
+          const notes = [];
+          if (clampedCount > 0) notes.push(`数値補正${clampedCount}問`);
+          if (dedupCount > 0) notes.push(`重複回避${dedupCount}問`);
+          showToast(
+            notes.length > 0
+              ? `〇の数をランダムに変更しました（${notes.join('・')}を自動調整）`
+              : '各問の「〇」の数をランダムに変更しました！'
+          );
+        });
+
+        // 個別問題編集（委譲リスナー：重複を絶対に許可しない）
+        dom.questionsEditorList.addEventListener('change', (e) => {
+          const target = e.target;
+          if (!(target instanceof HTMLSelectElement)) return;
+          const field = target.getAttribute('data-field');
+          const idx = Number(target.getAttribute('data-index'));
+          if (!field || Number.isNaN(idx) || !state.questions[idx]) return;
+
+          const q = state.questions[idx];
+          const otherKeys = new Set();
+          state.questions.forEach((other, i) => {
+            if (i !== idx) otherKeys.add(getQuestionKey(other));
+          });
+
+          if (field === 'total') {
+            const nextTotal = clamp(Number(target.value), MIN_CIRCLES, MAX_CIRCLES);
+            const wasClamped = q.count > nextTotal;
+            const candidate = {
+              direction: q.direction,
+              count: Math.min(q.count, nextTotal),
+              type: q.type,
+              total: nextTotal
+            };
+
+            if (otherKeys.has(getQuestionKey(candidate))) {
+              const alt = findUniqueAlternative(candidate, otherKeys, 'mix');
+              if (alt) {
+                state.questions[idx] = alt;
+                const dirText = alt.direction === 'front' ? 'まえから' : 'うしろから';
+                const typeText = alt.type === 'nin' ? 'こ' : 'こめ';
+                showToast(`問題${idx + 1}を〇${nextTotal}個にし、重複を避けるため「${dirText} ${alt.count}${typeText}」に調整しました`);
+              } else {
+                showToast(`〇${nextTotal}個では重複しない問題を作れないため変更できません`);
+              }
+            } else {
+              state.questions[idx] = candidate;
+              if (wasClamped) {
+                showToast(`問題${idx + 1}の数値を ${nextTotal} に自動補正しました`);
+              }
+            }
+          } else {
+            const candidate = { ...q };
+            if (field === 'direction') {
+              candidate.direction = target.value === 'back' ? 'back' : 'front';
+            } else if (field === 'count') {
+              candidate.count = clamp(Number(target.value), 1, q.total);
+            } else if (field === 'type') {
+              candidate.type = target.value === 'ninme' ? 'ninme' : 'nin';
+            }
+
+            const dupIdx = state.questions.findIndex(
+              (other, i) => i !== idx && getQuestionKey(other) === getQuestionKey(candidate)
+            );
+            if (dupIdx !== -1) {
+              showToast(`問題${CIRCLED_NUMBERS[dupIdx]}と同じ問題になるため変更できません`);
+              renderQuestionsEditor();
+              return;
+            }
+            state.questions[idx] = candidate;
+          }
+
+          state.highlightedIndex = idx;
+          renderQuestionsEditor();
+          renderPreview();
+        });
+
+        // ラベル枠の色切替
+        dom.themeButtons.forEach(btn => {
+          btn.addEventListener('click', () => {
+            const nextTheme = btn.getAttribute('data-theme');
+            state.theme = nextTheme === 'mono' ? 'mono' : 'color';
+            syncThemeUI();
+            renderPreview();
+          });
+        });
+
+        // 解答表示モード切替（ラジオボタン）
+        dom.viewModeRadios.forEach(radio => {
+          radio.addEventListener('change', (e) => {
+            state.viewMode = e.target.value;
+            renderPreview();
+          });
+        });
+
+        // プレビュー上部のクイック表示切替ボタン
+        dom.quickViewButtons.forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.viewMode = btn.getAttribute('data-quick-view') || 'question';
+            renderPreview();
+          });
+        });
+
+        // 画面リサイズ・コンテナリサイズ時のプレビュー自動フィット
+        window.addEventListener('resize', () => {
+          if (state.activeTab === 'preview') {
+            applyPreviewZoom();
+          }
+        });
+
+        if (typeof ResizeObserver !== 'undefined' && dom.previewScrollArea) {
+          resizeObserver = new ResizeObserver(() => {
+            if (state.activeTab === 'preview') {
+              applyPreviewZoom();
+            }
+          });
+          resizeObserver.observe(dom.previewScrollArea);
+        }
+      }
+
+      /* ======================================================================
+         初期化
+         ====================================================================== */
+      function init() {
+        try {
+          state.questions = generateRandomQuestions(state.mode, state.numQuestions, null, []);
+          updateModeHint();
+          syncThemeUI();
+          syncViewModeUI();
+          renderQuestionsEditor();
+          renderPreview();
+          bindEvents();
+          switchTab(state.activeTab);
+        } catch (err) {
+          console.error('初期化中にエラーが発生しました:', err);
+          showToast('初期化中にエラーが発生しました');
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
